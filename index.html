@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL Touchdown Alerts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: game-day, loud but tidy. IDEA: a stadium scoreboard. PICTURE: live board of every game, flashing on a TD.
+   COLOUR: turf green field, chalk white, end-zone gold accent. TYPE: Oswald numerals + Inter. LAYOUT: control bar, board grid, TD log. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#0d1a12);--card:light-dark(#fff,#15261b);--ink:light-dark(#10201a,#eef4ee);--mute:light-dark(#5b6b60,#9db3a4);--turf:#1f6b3a;--gold:#ffc72c;--line:light-dark(#dfe6df,#24382b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Oswald,Impact,sans-serif;letter-spacing:.01em}
+button,select{font:inherit;min-height:44px;border-radius:10px;padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--turf);color:#fff;padding:clamp(24px,4vw,48px) max(5vw,16px);background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(255,255,255,.18) calc(10% - 2px) 10%)}
+.hero h1{margin:0;font-size:clamp(34px,6vw,56px);line-height:1.05;text-wrap:balance}
+.hero p{margin:8px 0 20px;max-width:60ch;opacity:.9}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.go{background:var(--gold);color:#1a1a1a;border:0;font-weight:700}
+.ghost{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.6)}
+.hero select{background:#fff;color:#111;border:0}
+.stat{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px;font-size:14px;opacity:.95}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#aaa;margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--gold);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+</style>
+<header class="hero">
+  <h1>Touchdown alerts for every NFL game</h1>
+  <p>Leave this tab open. Every time any team scores a touchdown you get a desktop notification, a horn, and an entry in the log below.</p>
+  <div class="ctl">
+    <button class="go" id="start">Start watching</button>
+    <label for="team" style="position:absolute;left:-9999px">Team filter</label>
+    <select id="team"><option value="">All 32 teams</option></select>
+    <button class="ghost" id="test">Test alert</button>
+    <button class="ghost" id="mute">Sound: on</button>
+  </div>
+  <div class="stat">
+    <span><span class="dot" id="dot"></span><span id="state">Not watching yet</span></span>
+    <span id="notif">Notifications: not asked</span>
+    <span id="upd"></span>
+  </div>
+</header>
+
+<style>
+.wrap{padding:24px max(5vw,16px);max-width:1240px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.g{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.g.live{border-color:var(--turf)}
+.g.flash{animation:flash 1.2s 4}
+@keyframes flash{50%{background:var(--gold);color:#111}}
+.row{display:flex;align-items:center;gap:10px;padding:4px 0}
+.row img{width:28px;height:28px}
+.row .nm{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .num{font-size:28px;font-weight:700;text-align:right;min-width:2ch}
+.st{font-size:13px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st b{color:var(--turf)}
+h2{font-size:28px;margin:28px 0 10px}
+.empty{color:var(--mute)}
+</style>
+<style>
+.phone{background:var(--card);border:2px solid var(--gold);border-radius:14px;padding:16px 18px;margin-top:20px}
+.phone h2{margin:0 0 6px}
+.phone ol{margin:8px 0 12px;padding-left:20px}
+.phone code{background:var(--bg);padding:2px 8px;border-radius:6px;font-size:17px;font-weight:600}
+.prow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.prow input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;flex:1 1 220px}
+.pbtn{background:var(--turf);color:#fff;border:0;font-weight:600}
+.pbtn.off{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#pmsg{font-size:14px;color:var(--mute);margin-top:8px}
+</style>
+<main class="wrap">
+  <section class="phone">
+    <h2>Send alerts to your phone</h2>
+    <ol>
+      <li>Install the free <b>ntfy</b> app (<a href="https://apps.apple.com/app/ntfy/id1625396347">iPhone</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy">Android</a>).</li>
+      <li>In the app tap <b>+</b> and subscribe to this topic: <code id="topicShow"></code></li>
+      <li>Tap <b>Send test to phone</b> below. Your phone should buzz within a few seconds.</li>
+    </ol>
+    <div class="prow">
+      <label for="topic" style="position:absolute;left:-9999px">ntfy topic</label>
+      <input id="topic" autocomplete="off" spellcheck="false">
+      <button class="pbtn" id="ptest">Send test to phone</button>
+      <button class="pbtn" id="ptoggle">Phone alerts: on</button>
+    </div>
+    <div id="pmsg">The topic name is like a password: anyone who knows it can see these alerts, so keep the random one.</div>
+  </section>
+
+  <h2>Scoreboard</h2>
+  <div class="grid" id="board"><p class="empty">Press “Start watching” to load this week’s games.</p></div>
+
+  <h2>Touchdown log</h2>
+  <ol id="log" style="padding-left:20px;margin:0"></ol>
+  <p class="empty" id="logEmpty">No touchdowns caught yet.</p>
+</main>
+
+<style>
+.toast{position:fixed;right:16px;bottom:16px;left:16px;margin-left:auto;max-width:380px;background:var(--gold);color:#111;border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);transform:translateY(140%);transition:transform .3s}
+.toast.show{transform:none}
+.toast strong{font-family:Oswald,sans-serif;font-size:22px;display:block}
+footer{padding:16px max(5vw,16px) 32px;color:var(--mute);font-size:13px;max-width:1240px;margin:0 auto}
+</style>
+<div class="toast" id="toast" role="status" aria-live="assertive"><strong id="tT"></strong><span id="tB"></span></div>
+<footer>Scores from ESPN’s public scoreboard feed, checked every 15 seconds while games are live. A jump of 6–8 points (or a play described as a touchdown) counts as a TD.</footer>
+
+<script>
+{
+const API='https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+let watching=false,timer=null,actx=null,muted=store.get('tdMute',false),seenTeams=false;
+const prev={};               // eventId -> {home, away}
+const loggedPlays=new Set(); // avoid double alerts
+
+$('mute').textContent='Sound: '+(muted?'off':'on');
+const savedTeam=store.get('tdTeam','');
+
+function horn(){
+  if(muted||!actx)return;
+  const t=actx.currentTime;
+  [0,0.35].forEach((d,i)=>{
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(i?330:262,t+d);
+    g.gain.setValueAtTime(0.0001,t+d);g.gain.exponentialRampToValueAtTime(0.25,t+d+0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.32);
+    o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+0.34);
+  });
+}
+let flashT=null;
+function flashTitle(msg){
+  clearInterval(flashT);let n=0;
+  flashT=setInterval(()=>{document.title=n++%2?'NFL Touchdown Alerts':'🏈 '+msg;if(n>12){clearInterval(flashT);document.title='NFL Touchdown Alerts'}},800);
+}
+function toast(title,body){
+  $('tT').textContent=title;$('tB').textContent=body;
+  $('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),7000);
+}
+function alertTD(team,body,icon,evId){
+  const title=`TOUCHDOWN ${team.toUpperCase()}!`;
+  toast(title,body);horn();flashTitle(title);
+  if(evId!=='test')pushPhone(title,body);
+  if('Notification' in window&&Notification.permission==='granted'){
+    try{const n=new Notification(title,{body,icon,tag:'td-'+evId+'-'+Date.now()});n.onclick=()=>{window.focus();n.close()}}catch{}
+  }
+  const li=document.createElement('li');
+  li.textContent=`${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} — ${title} ${body}`;
+  $('log').prepend(li);$('logEmpty').style.display='none';
+  const card=document.querySelector(`[data-ev="${CSS.escape(evId)}"]`);
+  if(card){card.classList.remove('flash');void card.offsetWidth;card.classList.add('flash')}
+}
+
+// ---- phone push via ntfy.sh ----
+const rand=()=>{const a='abcdefghijkmnpqrstuvwxyz23456789';let s='';const b=new Uint32Array(10);crypto.getRandomValues(b);b.forEach(x=>s+=a[x%a.length]);return s};
+let topic=store.get('tdTopic','')||('nfl-td-'+rand());
+let phoneOn=store.get('tdPhone',true);
+store.set('tdTopic',topic);
+const showTopic=()=>{$('topic').value=topic;$('topicShow').textContent=topic};
+const showToggle=()=>{$('ptoggle').textContent='Phone alerts: '+(phoneOn?'on':'off');$('ptoggle').classList.toggle('off',!phoneOn)};
+showTopic();showToggle();
+async function pushPhone(title,message,force){
+  if((!phoneOn&&!force)||!topic)return false;
+  try{
+    // text/plain body = no CORS preflight; ntfy reads JSON posted to its root URL
+    const r=await fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic,title,message,tags:['football'],priority:5})});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    $('pmsg').textContent='Last phone alert sent '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    return true;
+  }catch(err){
+    $('pmsg').textContent='Couldn’t reach ntfy to send the phone alert ('+err.message+'). Check your internet connection.';
+    return false;
+  }
+}
+$('topic').addEventListener('change',e=>{
+  const v=e.target.value.trim().replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);
+  topic=v||topic;store.set('tdTopic',topic);showTopic();
+});
+$('ptest').addEventListener('click',async()=>{
+  $('pmsg').textContent='Sending…';
+  if(await pushPhone('TOUCHDOWN TEST!','If you can read this on your phone, touchdown alerts are set up.',true))
+    $('pmsg').textContent='Test sent. Didn’t arrive? Make sure the topic in the app is exactly '+topic;
+});
+$('ptoggle').addEventListener('click',()=>{phoneOn=!phoneOn;store.set('tdPhone',phoneOn);showToggle()});
+
+function fillTeams(events){
+  if(seenTeams)return;
+  const teams=new Map();
+  events.forEach(e=>e.competitions[0].competitors.forEach(c=>teams.set(c.team.abbreviation,c.team.displayName)));
+  if(!teams.size)return;
+  seenTeams=true;
+  const sel=$('team');
+  [...teams].sort((a,b)=>a[1].localeCompare(b[1])).forEach(([ab,nm])=>{const o=document.createElement('option');o.value=ab;o.textContent=nm;sel.append(o)});
+  sel.value=teams.has(savedTeam)?savedTeam:'';
+}
+
+function render(events){
+  if(!events.length){$('board').innerHTML='<p class="empty">No games on this week’s board.</p>';return}
+  const order={in:0,pre:1,post:2};
+  events.sort((a,b)=>order[a.status.type.state]-order[b.status.type.state]||new Date(a.date)-new Date(b.date));
+  $('board').innerHTML=events.map(e=>{
+    const c=e.competitions[0],st=e.status.type,live=st.state==='in';
+    const rows=['away','home'].map(h=>{
+      const t=c.competitors.find(x=>x.homeAway===h);if(!t)return'';
+      const logo=t.team.logo?`<img src="${esc(t.team.logo)}" alt="">`:'';
+      return `<div class="row">${logo}<span class="nm">${esc(t.team.shortDisplayName||t.team.displayName)}</span><span class="num">${st.state==='pre'?'':esc(t.score)}</span></div>`;
+    }).join('');
+    const det=live?`<b>LIVE</b> · ${esc(st.shortDetail)}`:esc(st.shortDetail);
+    return `<div class="g${live?' live':''}" data-ev="${esc(e.id)}">${rows}<div class="st">${det}</div></div>`;
+  }).join('');
+}
+
+function check(events){
+  const filter=$('team').value;
+  events.forEach(e=>{
+    const c=e.competitions[0];
+    const lp=c.situation?.lastPlay;
+    const now={};
+    c.competitors.forEach(t=>now[t.homeAway]={score:+t.score||0,team:t.team});
+    const p=prev[e.id];
+    prev[e.id]={home:now.home?.score,away:now.away?.score};
+    if(!p||e.status.type.state==='pre')return; // first look = baseline, no alert
+    ['home','away'].forEach(h=>{
+      if(!now[h])return;
+      const diff=now[h].score-(p[h]??now[h].score);
+      const lpTD=lp&&/touchdown/i.test((lp.type?.text||'')+' '+(lp.text||''));
+      const isTD=(diff>=6&&diff<=9)||(diff>=6&&lpTD);
+      if(!isTD)return;
+      const key=e.id+'-'+h+'-'+now[h].score;
+      if(loggedPlays.has(key))return;loggedPlays.add(key);
+      const team=now[h].team, other=now[h==='home'?'away':'home'];
+      if(filter&&team.abbreviation!==filter&&other?.team.abbreviation!==filter)return;
+      const score=`${team.abbreviation} ${now[h].score} – ${other?.team.abbreviation} ${other?.score}`;
+      const play=lpTD&&lp.text?` · ${lp.text}`:'';
+      alertTD(team.shortDisplayName||team.displayName,`${score} (${e.status.type.shortDetail})${play}`,team.logo,e.id);
+    });
+  });
+}
+
+async function poll(){
+  clearTimeout(timer);
+  try{
+    const r=await fetch(API+'?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    const events=d.events||[];
+    fillTeams(events);check(events);render(events);
+    const live=events.some(e=>e.status.type.state==='in');
+    $('state').textContent=live?'Watching — games live':'Watching — no games live right now';
+    $('upd').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
+    timer=setTimeout(poll,live?15000:120000);
+  }catch(err){
+    $('state').textContent='Couldn’t reach the score feed — retrying in 30s';
+    timer=setTimeout(poll,30000);
+  }
+}
+
+function notifLabel(){
+  if(!('Notification' in window)){$('notif').textContent='Notifications: not supported here (in-page alerts still work)';return}
+  const p=Notification.permission;
+  $('notif').textContent='Notifications: '+(p==='granted'?'on':p==='denied'?'blocked — allow them in your browser’s site settings':'not asked');
+}
+
+$('start').addEventListener('click',async()=>{
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume()}catch{}
+  if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
+  notifLabel();
+  if(watching){watching=false;clearTimeout(timer);$('start').textContent='Start watching';$('dot').classList.remove('on');$('state').textContent='Paused';return}
+  watching=true;$('start').textContent='Pause';$('dot').classList.add('on');$('state').textContent='Loading games…';
+  poll();
+});
+$('test').addEventListener('click',async()=>{
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume()}catch{}
+  if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
+  notifLabel();
+  alertTD('Test Team','This is what an alert looks like.','', 'test');
+});
+$('mute').addEventListener('click',()=>{muted=!muted;store.set('tdMute',muted);$('mute').textContent='Sound: '+(muted?'off':'on')});
+$('team').addEventListener('change',e=>store.set('tdTeam',e.target.value));
+notifLabel();
+}
+</script>
+</body>
+</html>
